@@ -1,6 +1,8 @@
 import express from 'express';import mongoose from 'mongoose';import cors from 'cors';import bcrypt from 'bcryptjs';import jwt from 'jsonwebtoken';
-const KEY=process.env.JWT_SECRET||'change-me',OID=mongoose.Schema.Types.ObjectId;
-await mongoose.connect((process.env.MONGO_URI||'mongodb://127.0.0.1:27017')+'/vitalix');
+const KEY=process.env.JWT_SECRET,OID=mongoose.Schema.Types.ObjectId;
+if(!KEY) throw new Error('JWT_SECRET environment variable is required');
+if(!process.env.MONGO_URI) throw new Error('MONGO_URI environment variable is required');
+await mongoose.connect(process.env.MONGO_URI,{dbName:'vitalix'});
 const M=(n,s)=>mongoose.model(n,new mongoose.Schema(s,{timestamps:true})),ref=n=>({type:OID,ref:n});
 const User=M('User',{role:String,name:String,phone:{type:String,unique:true},pw:String,location:String,biz:String,address:String});
 const Product=M('Product',{artisan:ref('User'),name:String,cat:String,desc:String,price:Number,qty:Number,colors:[String],img:String,material:ref('Material'),per:Number});
@@ -10,7 +12,12 @@ const Task=M('Task',{artisan:ref('User'),order:ref('Order'),product:ref('Product
 const Note=M('Note',{user:ref('User'),en:String,ta:String,read:{type:Boolean,default:false}});
 const ST=[['Order Placed','ஆர்டர் செய்யப்பட்டது'],['Order Accepted','ஆர்டர் ஏற்கப்பட்டது'],['Processing','செயலாக்கத்தில்'],['In Production','உற்பத்தியில்'],['Ready for Delivery','டெலிவரிக்குத் தயார்'],['Out for Delivery','டெலிவரிக்கு புறப்பட்டது'],['Delivered','டெலிவரி ஆனது'],['Completed','நிறைவு']];
 const notify=(user,en,ta)=>Note.create({user,en,ta});
-const app=express();app.use(cors(),express.json({limit:'5mb'}));
+const app=express();
+const allowedOrigins=(process.env.CLIENT_URL||'http://localhost:5173').split(',').map(x=>x.trim()).filter(Boolean);
+app.use(cors({origin:(origin,callback)=>{
+  if(!origin||allowedOrigins.includes(origin)) return callback(null,true);
+  return callback(new Error('Origin not allowed by CORS'));
+}}),express.json({limit:'5mb'}));
 const wrap=f=>(q,s,n)=>f(q,s,n).catch(e=>s.status(400).json({error:e.message}));
 const auth=wrap(async(q,s,n)=>{try{q.u=jwt.verify((q.headers.authorization||'').slice(7),KEY)}catch{return s.status(401).json({error:'Login required'})}n()});
 const staff=wrap(async(q,s,n)=>{if(q.u.role==='customer')throw Error('Not allowed');n()});
@@ -62,5 +69,5 @@ app.put('/api/tasks/:id/progress',auth,staff,wrap(async(q,s)=>{const t=await Tas
 
 app.post('/api/notes/read',auth,wrap(async(q,s)=>{await Note.updateMany({user:q.u.id},{read:true});s.json({ok:1})}));
 app.delete('/api/users/:id',auth,wrap(async(q,s)=>{if(q.u.role!=='admin'||q.params.id===q.u.id)throw Error('Not allowed');await User.deleteOne({_id:q.params.id});s.json({ok:1})}));
-app.get('/api/insights',auth,staff,wrap(async(q,s)=>{const r=await fetch((process.env.PY_URL||'http://127.0.0.1:8000')+'/insights'+(q.u.role==='artisan'?'?artisan='+q.u.id:''));s.json(await r.json())}));
+app.get('/api/insights',auth,staff,wrap(async(q,s)=>{const r=await fetch((process.env.PY_URL||'http://127.0.0.1:8000')+'/insights'+(q.u.role==='artisan'?'?artisan='+q.u.id:''),{headers:{'x-api-key':process.env.ANALYTICS_API_KEY||''}});s.json(await r.json())}));
 app.listen(process.env.PORT||5000,()=>console.log('Vitalix API on :'+(process.env.PORT||5000)));
