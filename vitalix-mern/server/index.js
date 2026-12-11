@@ -14,6 +14,7 @@ const ST=[['Order Placed','ஆர்டர் செய்யப்பட்ட�
 const notify=(user,en,ta)=>Note.create({user,en,ta});
 const app=express();
 const allowedOrigins=(process.env.CLIENT_URL||'http://localhost:5173').split(',').map(x=>x.trim()).filter(Boolean);
+app.get('/api/health',(q,s)=>s.json({status:'ok'}));
 app.use(cors({origin:(origin,callback)=>{
   if(!origin||allowedOrigins.includes(origin)) return callback(null,true);
   return callback(new Error('Origin not allowed by CORS'));
