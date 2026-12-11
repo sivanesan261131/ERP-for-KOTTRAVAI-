@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: vitalix-api
+    runtime: node
+    plan: free
+    rootDir: vitalix-mern/server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        value: https://vitalix-erp.vercel.app
+      - key: PY_URL
+        value: https://vitalix-analytics.onrender.com
+      - key: ANALYTICS_API_KEY
+        generateValue: true
+  - type: web
+    name: vitalix-analytics
+    runtime: python
+    plan: free
+    rootDir: vitalix-mern/analytics
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: ANALYTICS_API_KEY
+        sync: false
