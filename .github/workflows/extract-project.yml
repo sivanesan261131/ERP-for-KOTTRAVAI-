@@ -60,3 +60,5 @@ jobs:
             git commit -m "Extract Vitalix project source files"
             git push
           fi
+
+# Trigger extraction workflow from repository push.
