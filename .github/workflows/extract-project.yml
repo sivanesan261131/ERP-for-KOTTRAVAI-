@@ -1,0 +1,62 @@
+name: Extract uploaded project ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vitalix-mern.zip"
+      - ".github/workflows/extract-project.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Safely extract project archive
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          archive = Path("vitalix-mern.zip")
+          destination = Path("extracted-project").resolve()
+          destination.mkdir(exist_ok=True)
+
+          with ZipFile(archive) as z:
+              for item in z.infolist():
+                  target = (destination / item.filename).resolve()
+                  if destination not in target.parents and target != destination:
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(item) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+
+          source = destination / "vitalix-mern"
+          if not source.is_dir():
+              raise SystemExit("Expected vitalix-mern/ folder was not found in ZIP")
+
+          shutil.copytree(source, Path("vitalix-mern"), dirs_exist_ok=True,
+                          ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".env"))
+          PY
+
+      - name: Commit extracted source files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vitalix-mern
+          if git diff --cached --quiet; then
+            echo "No extracted file changes to commit."
+          else
+            git commit -m "Extract Vitalix project source files"
+            git push
+          fi
