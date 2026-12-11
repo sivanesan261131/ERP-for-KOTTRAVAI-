@@ -1,13 +1,26 @@
 import os
 from bson import ObjectId
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from pymongo import MongoClient
 
-db = MongoClient(os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017"))["vitalix"]
+mongo_uri = os.getenv("MONGO_URI")
+api_key = os.getenv("ANALYTICS_API_KEY")
+if not mongo_uri:
+    raise RuntimeError("MONGO_URI environment variable is required")
+if not api_key:
+    raise RuntimeError("ANALYTICS_API_KEY environment variable is required")
+
+db = MongoClient(mongo_uri)["vitalix"]
 app = FastAPI(title="Vitalix analytics")
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
 @app.get("/insights")
-def insights(artisan: str | None = None):
+def insights(artisan: str | None = None, x_api_key: str | None = Header(default=None)):
+    if x_api_key != api_key:
+        raise HTTPException(status_code=401, detail="Unauthorized")
     f = {"artisan": ObjectId(artisan)} if artisan else {}
     prods = {p["_id"]: p for p in db.products.find(f)}
     revenue, stages = {}, [0] * 8
