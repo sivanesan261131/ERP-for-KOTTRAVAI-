@@ -1,4 +1,4 @@
-const tok = localStorage.tok;
+let tok = localStorage.tok;
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export const setTok = t => {
   tok = t;
